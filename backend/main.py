@@ -1,10 +1,13 @@
 from typing import Annotated
+from urllib.parse import urlencode
 
-from fastapi import Depends, FastAPI, Query
+from fastapi import Depends, FastAPI, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.expression import func
+from starlette.middleware.sessions import SessionMiddleware
+from starlette.responses import RedirectResponse
 
 import models
 from database import get_db
@@ -19,6 +22,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.add_middleware(SessionMiddleware, secret_key="tajny-klucz-do-sesji")
 
 
 @app.get("/skins_from_db")
@@ -88,6 +93,34 @@ async def get_item(item_id: int, db: Annotated[AsyncSession, Depends(get_db)]):
     if not item:
         return {"error": "Nie znaleziono skina"}
     return item
+
+
+# Endpoint do logowania przez Steam OpenID
+@app.get("/login")
+async def login():
+    params = {
+        "openid.ns": "http://specs.openid.net/auth/2.0",
+        "openid.mode": "checkid_setup",
+        "openid.return_to": "http://127.0.0.1:8000/auth",
+        "openid.realm": "http://127.0.0.1:8000",
+        "openid.identity": "http://specs.openid.net/auth/2.0/identifier_select",
+        "openid.claimed_id": "http://specs.openid.net/auth/2.0/identifier_select",
+    }
+    url = "https://steamcommunity.com/openid/login?" + urlencode(params)
+    return RedirectResponse(url)
+
+
+# Endpoint do obsługi odpowiedzi z Steam OpenID
+@app.get("/auth")
+async def auth(request: Request):
+    params = dict(request.query_params)
+    claimed_id = params.get("openid.claimed_id", "")
+    steam_id = claimed_id.split("/")[-1] if claimed_id else None
+
+    if not steam_id:
+        return {"error": "Nie udało się pobrać Steam ID"}
+
+    return {"message": "Zalogowano", "steam_id": steam_id}
 
 
 # http://localhost:8000/skins_from_db?search=AK-47

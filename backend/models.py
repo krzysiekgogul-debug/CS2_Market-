@@ -43,3 +43,13 @@ class Item(Base):
             postgresql_nulls_not_distinct=True,
         ),
     )
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True, index=True)
+    steam_id = Column(String, unique=True, index=True, nullable=False)
+    username = Column(String, nullable=True)
+    avatar = Column(String, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
