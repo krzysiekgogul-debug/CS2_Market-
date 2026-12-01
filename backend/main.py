@@ -1,4 +1,3 @@
-import os
 from typing import Annotated
 from urllib.parse import urlencode
 
@@ -128,14 +127,16 @@ async def auth(request: Request):
 # Endpoint do pobierania ekwipunku użytkownika po jego Steam ID
 @app.get("/inventory/{steam_id}")
 async def get_inventory(steam_id: str):
-    api_key = os.getenv("STEAM_API_KEY")
-    url = f"https://api.steampowered.com/IEconItems_730/GetPlayerItems/v1/?key={api_key}&steamid={steam_id}"
+    url = f"https://steamcommunity.com/inventory/{steam_id}/730/2?l=english&count=100"
 
     async with httpx.AsyncClient() as client:
         response = await client.get(url)
-        data = response.json()
-
-    return data
+        if response.status_code != 200:
+            return {
+                "error": "Nie udało się pobrać ekwipunku",
+                "status": response.status_code,
+            }
+        return response.json()
 
 
 # http://localhost:8000/skins_from_db?search=AK-47
