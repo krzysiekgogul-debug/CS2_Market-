@@ -1,6 +1,8 @@
+import os
 from typing import Annotated
 from urllib.parse import urlencode
 
+import httpx
 from fastapi import Depends, FastAPI, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
@@ -121,6 +123,19 @@ async def auth(request: Request):
         return {"error": "Nie udało się pobrać Steam ID"}
 
     return {"message": "Zalogowano", "steam_id": steam_id}
+
+
+# Endpoint do pobierania ekwipunku użytkownika po jego Steam ID
+@app.get("/inventory/{steam_id}")
+async def get_inventory(steam_id: str):
+    api_key = os.getenv("STEAM_API_KEY")
+    url = f"https://api.steampowered.com/IEconItems_730/GetPlayerItems/v1/?key={api_key}&steamid={steam_id}"
+
+    async with httpx.AsyncClient() as client:
+        response = await client.get(url)
+        data = response.json()
+
+    return data
 
 
 # http://localhost:8000/skins_from_db?search=AK-47
