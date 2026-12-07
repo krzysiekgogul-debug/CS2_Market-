@@ -1,49 +1,113 @@
-def filter_mean_price_range():
-
-def filter_max_price_range():
-
-
-def filter_min_price_range():
-
-def filter_suggested_price_range():
-
-def filter_by_weapon():
-
-def filter_by_skin():
-
-def filter_by_condition():
+from sqlalchemy import Select, and_, not_, or_
+from sqlalchemy.sql.elements import ColumnElement
+import models
 
 
+# W filters.py:
+def get_base_query() -> Select:
+    return select(models.Item)
 
-def filter_quantity():
+def filter_in_stock(query: Select, only_available: bool = True) -> Select:
+    """
+    Filtruje przedmioty pod kątem dostępności na rynku.
+    Domyślnie (only_available=True) zwraca tylko skiny z quantity > 0.
+    """
+    if only_available:
+        return query.where(models.Item.quantity > 0)
+
+    return query
 
 
-def filter_currency():
+def filter_price_range(
+    query: Select,
+    price_column: ColumnElement[float],
+    min_price: float | None = None,
+    max_price: float | None = None,
+) -> Select:
+    """
+    Filtruje zapytanie po przedziale cenowym dla wskazanej kolumny
+    (np. Item.min_price, Item.max_price, Item.suggested_price).
+    """
+    if min_price is not None:
+        query = query.where(price_column >= min_price)
 
-def filter_version_doppler():
+    if max_price is not None:
+        query = query.where(price_column <= max_price)
 
-def is_item_page():
+    return query
 
-def is_markte_page():
 
-def is_image_url():
+def filter_by_category(query: Select, category: str | None = None) -> Select:
+    """
+    Filtruje przedmioty po kategorii na podstawie wzorca w market_hash_name.
+    Obsługiwane wartości: 'weapon', 'knife', 'gloves', 'sticker', 'capsule', 'graffiti', 'music_kit'.
+    """
+    if not category:
+        return query
 
-def only_sticker():
+    cat = category.lower().strip()
+    name_col = models.Item.market_hash_name
+    is_glove = or_(name_col.ilike("%Gloves%"), name_col.ilike("%Wraps%"))
 
-def only_weapon():
+    if cat == "sticker":
+        return query.where(name_col.ilike("Sticker |%"))
+    elif cat == "graffiti":
+        return query.where(name_col.ilike("Sealed Graffiti |%"))
+    elif cat == "music_kit":
+        return query.where(name_col.ilike("Music Kit |%"))
+    elif cat == "capsule":
+        return query.where(name_col.ilike("%Capsule%"))
+    elif cat == "gloves":
+        return query.where(and_(name_col.like("★ %"), is_glove))
+    elif cat == "knife":
+        return query.where(and_(name_col.like("★ %"), not_(is_glove)))
+    elif cat == "weapon":
+        return query.where(and_(not_(name_col.like("★ %")), name_col.ilike("%(%)")))
 
-def only_gloves():
+    return query
 
-def only_knife():
 
-def only_startrack():
+def filter_stattrak(query: Select, only_stattrak: bool | None = None) -> Select:
+    """
+    Filtruje przedmioty StatTrak™.
+    - True: tylko przedmioty zawierające 'StatTrak™' w nazwie.
+    - False: tylko przedmioty BEZ 'StatTrak™' w nazwie.
+    - None: brak filtrowania (zwraca wszystko).
+    """
+    if only_stattrak is True:
+        return query.where(models.Item.market_hash_name.ilike("%StatTrak™%"))
 
-def get_capusle():
+    if only_stattrak is False:
+        return query.where(not_(models.Item.market_hash_name.ilike("%StatTrak™%")))
 
-def get_graffiti():
+    return query
 
-def get_music_kit()
 
+def filter_by_condition(query: Select, condition: str | None = None) -> Select:
+    """
+    Filtruje skiny po stanie zużycia znajdującym się w nawiasie na końcu nazwy
+    (np. 'Factory New', 'Minimal Wear', 'Field-Tested', 'Well-Worn', 'Battle-Scarred').
+    """
+    if not condition:
+        return query
+
+    clean_condition = condition.strip()
+    return query.where(models.Item.market_hash_name.ilike(f"%({clean_condition})"))
+
+
+def filter_by_search(query: Select, search: str | None = None) -> Select:
+    """
+    Dzieli wyszukiwaną frazę na pojedyncze słowa i sprawdza,
+    czy wszystkie z nich występują w nazwie skina (niezależnie od kolejności).
+    """
+    if not search or not search.strip():
+        return query
+
+    search = search.lower().replace("ak47", "ak-47").replace("m4a1s", "m4a1-s")
+    words = search.strip().split()
+    conditions = [models.Item.market_hash_name.ilike(f"%{word}%") for word in words]
+
+    return query.where(and_(*conditions))
 
 
 
