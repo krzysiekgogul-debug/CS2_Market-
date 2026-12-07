@@ -121,7 +121,18 @@ async def auth(request: Request):
     if not steam_id:
         return {"error": "Nie udało się pobrać Steam ID"}
 
-    return {"message": "Zalogowano", "steam_id": steam_id}
+    request.session["steam_id"] = steam_id
+
+    return RedirectResponse(url="http://127.0.0.1:5500/frontend/inventory.html")
+
+
+# Endpoint do sprawdzania, czy użytkownik jest zalogowany i pobierania jego Steam ID
+@app.get("/me")
+async def get_current_user(request: Request):
+    steam_id = request.session.get("steam_id")
+    if not steam_id:
+        return {"logged_in": False}
+    return {"logged_in": True, "steam_id": steam_id}
 
 
 # Endpoint do pobierania ekwipunku użytkownika po jego Steam ID
@@ -137,6 +148,13 @@ async def get_inventory(steam_id: str):
                 "status": response.status_code,
             }
         return response.json()
+
+
+# Endpoint do wylogowania użytkownika
+@app.get("/logout")
+async def logout(request: Request):
+    request.session.clear()
+    return RedirectResponse(url="http://127.0.0.1:5500/frontend/index.html")
 
 
 # http://localhost:8000/skins_from_db?search=AK-47

@@ -1,18 +1,24 @@
 async function loadInventory() {
     const container = document.getElementById("inventory-items");
-    const steamId = new URLSearchParams(window.location.search).get("steam_id");
-
-    if (!steamId) {
-        container.innerHTML = "<p>Nie podano Steam ID.</p>";
-        return;
-    }
 
     try {
+        const meResponse = await fetch("http://127.0.0.1:8000/me", {
+            credentials: "include"
+        });
+        const me = await meResponse.json();
+
+        if (!me.logged_in) {
+            container.innerHTML = `<p>Nie jesteś zalogowany. <a href="http://127.0.0.1:8000/login">Zaloguj się przez Steam</a></p>`;
+            return;
+        }
+
+        const steamId = me.steam_id;
+
         const response = await fetch(`http://127.0.0.1:8000/inventory/${steamId}`);
         const data = await response.json();
 
         if (!data.assets || !data.descriptions) {
-            container.innerHTML = "<p>Brak przedmiotów lub ekwipunek prywatny.</p>";
+            container.innerHTML = "<p>Brak przedmiotów lub twój ekwipunek jest prywatny.</p>";
             return;
         }
 
