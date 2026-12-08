@@ -35,11 +35,13 @@ async function loadInventory() {
             const card = document.createElement("div");
             card.className = "item-card";
             card.innerHTML = `
-                <img src="https://community.akamai.steamstatic.com/economy/image/${desc.icon_url}" 
-                     alt="${desc.market_hash_name}" class="item-image">
-                <h3>${desc.market_hash_name}</h3>
+                <a href="inventory-item.html?classid=${asset.classid}&instanceid=${asset.instanceid}" class="card-link">
+                    <img src="https://community.akamai.steamstatic.com/economy/image/${desc.icon_url}" alt="${desc.market_hash_name}" class="item-image" loading="lazy" onerror="this.src='https://via.placeholder.com/200x150?text=Brak+obrazka'">
+                    <h3>${desc.market_hash_name}</h3>
+                    <p class="rarity">${desc.type || "—"}</p>
+                </a>
             `;
-            container.appendChild(card);
+container.appendChild(card);
         });
     } catch (error) {
         container.innerHTML = "<p>Błąd ładowania ekwipunku.</p>";
