@@ -54,9 +54,9 @@ async function loadItemDetails() {
                      class="item-detail-image" 
                      loading="lazy"
                      onerror="this.src='https://via.placeholder.com/200x150?text=Brak+obrazka'">
-                <p class="rarity">${extraData.found ? (extraData.version || "—") : (desc.type || "—")}</p>
-                <p class="price">${extraData.found ? (extraData.min_price ?? "—") + " " + (extraData.currency || "PLN") : ""}</p>
-                ${extraData.found ? `
+                    <p class="rarity">${extraData.found ? (extraData.version || "—") : (desc.type || "—")}</p>
+                    <p class="price">${extraData.found ? (extraData.min_price ?? "—") + " " + (extraData.currency || "PLN") : ""}</p>
+                    ${extraData.found ? `
                     <p><strong>Sugerowana cena:</strong> ${extraData.suggested_price ?? "—"}</p>
                     <p><strong>Min. cena:</strong> ${extraData.min_price ?? "—"}</p>
                     <p><strong>Max. cena:</strong> ${extraData.max_price ?? "—"}</p>
