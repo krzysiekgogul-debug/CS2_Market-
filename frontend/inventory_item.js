@@ -37,19 +37,38 @@ async function loadItemDetails() {
             return;
         }
 
+        // Pobieramy dodatkowe dane z bazy
+        let extraData = { found: false };
+        try {
+            const dbResponse = await fetch(`http://127.0.0.1:8000/items/by-name?name=${encodeURIComponent(desc.market_hash_name)}`);
+            extraData = await dbResponse.json();
+        } catch (e) {
+            extraData = { found: false };
+        }
+
         container.innerHTML = `
-        <div class="item-detail-card">
-            <h1>${desc.market_hash_name}</h1>
-            <img src="https://community.akamai.steamstatic.com/economy/image/${desc.icon_url}" alt="${desc.market_hash_name}" class="item-detail-image" loading="lazy" onerror="this.src='https://via.placeholder.com/200x150?text=Brak+obrazka'">
-            <p class="rarity">${desc.type || "—"}</p>
-            <p><strong>Nazwa:</strong> ${desc.name || "—"}</p>
-            <p><strong>Market Hash Name:</strong> ${desc.market_hash_name || "—"}</p>
-            <p><strong>Tradable:</strong> ${desc.tradable ? "Tak" : "Nie"}</p>
-            <p><strong>Marketable:</strong> ${desc.marketable ? "Tak" : "Nie"}</p>
-            <p><strong>Commodity:</strong> ${desc.commodity ? "Tak" : "Nie"}</p>
-            ${desc.market_tradable_restriction ? `<p><strong>Ograniczenie handlu:</strong> ${desc.market_tradable_restriction} dni</p>` : ""}
-        </div>
-`;
+            <div class="item-detail-card">
+                <h1>${desc.market_hash_name}</h1>
+                <img src="https://community.akamai.steamstatic.com/economy/image/${desc.icon_url}" 
+                     alt="${desc.market_hash_name}" 
+                     class="item-detail-image" 
+                     loading="lazy"
+                     onerror="this.src='https://via.placeholder.com/200x150?text=Brak+obrazka'">
+                <p class="rarity">${extraData.found ? (extraData.version || "—") : (desc.type || "—")}</p>
+                <p class="price">${extraData.found ? (extraData.min_price ?? "—") + " " + (extraData.currency || "PLN") : ""}</p>
+                ${extraData.found ? `
+                    <p><strong>Sugerowana cena:</strong> ${extraData.suggested_price ?? "—"}</p>
+                    <p><strong>Min. cena:</strong> ${extraData.min_price ?? "—"}</p>
+                    <p><strong>Max. cena:</strong> ${extraData.max_price ?? "—"}</p>
+                    <p><strong>Średnia cena:</strong> ${extraData.mean_price ?? "—"}</p>
+                    <p><strong>Mediana:</strong> ${extraData.median_price ?? "—"}</p>
+                    <p><strong>Ilość:</strong> ${extraData.quantity ?? "—"}</p>
+                    <p><strong>Waluta:</strong> ${extraData.currency || "—"}</p>
+                    ${extraData.item_page ? `<p><a href="${extraData.item_page}" target="_blank">Zobacz na Skinport</a></p>` : ""}
+                    ${extraData.market_page ? `<p><a href="${extraData.market_page}" target="_blank">Strona marketu</a></p>` : ""}
+                ` : "<p>Brak danych cenowych w bazie.</p>"}
+            </div>
+        `;
     } catch (error) {
         container.innerHTML = "<p>Błąd ładowania szczegółów.</p>";
     }

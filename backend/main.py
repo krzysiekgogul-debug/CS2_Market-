@@ -86,6 +86,34 @@ async def get_suggestions(
     return names
 
 
+@app.get("/items/by-name")
+async def get_item_by_name(
+    name: str = Query(...),
+    db: Annotated[AsyncSession, Depends(get_db)] = None,
+):
+    query = select(models.Item).where(models.Item.market_hash_name == name).limit(1)
+
+    result = await db.execute(query)
+    item = result.scalar_one_or_none()
+
+    if not item:
+        return {"found": False}
+
+    return {
+        "found": True,
+        "min_price": item.min_price,
+        "currency": item.currency,
+        "version": item.version,
+        "suggested_price": item.suggested_price,
+        "max_price": item.max_price,
+        "mean_price": item.mean_price,
+        "median_price": item.median_price,
+        "quantity": item.quantity,
+        "item_page": item.item_page,
+        "market_page": item.market_page,
+    }
+
+
 # Endpoint do pobierania pojedynczego skina po jego ID
 @app.get("/items/{item_id}")
 async def get_item(item_id: int, db: Annotated[AsyncSession, Depends(get_db)]):
@@ -123,7 +151,7 @@ async def auth(request: Request):
 
     request.session["steam_id"] = steam_id
 
-    return RedirectResponse(url="http://127.0.0.1:5500/frontend/inventory.html")
+    return RedirectResponse(url="http://127.0.0.1:5500/inventory.html")
 
 
 # Endpoint do sprawdzania, czy użytkownik jest zalogowany i pobierania jego Steam ID
@@ -154,7 +182,7 @@ async def get_inventory(steam_id: str):
 @app.get("/logout")
 async def logout(request: Request):
     request.session.clear()
-    return RedirectResponse(url="http://127.0.0.1:5500/frontend/index.html")
+    return RedirectResponse(url="http://127.0.0.1:5500/index.html")
 
 
 # http://localhost:8000/skins_from_db?search=AK-47
