@@ -1,10 +1,14 @@
 from typing import Annotated
+from urllib.parse import urlencode
 
-from fastapi import Depends, FastAPI, Query
+import httpx
+from fastapi import Depends, FastAPI, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.expression import func
+from starlette.middleware.sessions import SessionMiddleware
+from starlette.responses import RedirectResponse
 
 import models
 from database import get_db
@@ -19,6 +23,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.add_middleware(SessionMiddleware, secret_key="tajny-klucz-do-sesji")
 
 
 @app.get("/skins_from_db")
@@ -80,6 +86,34 @@ async def get_suggestions(
     return names
 
 
+@app.get("/items/by-name")
+async def get_item_by_name(
+    name: str = Query(...),
+    db: Annotated[AsyncSession, Depends(get_db)] = None,
+):
+    query = select(models.Item).where(models.Item.market_hash_name == name).limit(1)
+
+    result = await db.execute(query)
+    item = result.scalar_one_or_none()
+
+    if not item:
+        return {"found": False}
+
+    return {
+        "found": True,
+        "min_price": item.min_price,
+        "currency": item.currency,
+        "version": item.version,
+        "suggested_price": item.suggested_price,
+        "max_price": item.max_price,
+        "mean_price": item.mean_price,
+        "median_price": item.median_price,
+        "quantity": item.quantity,
+        "item_page": item.item_page,
+        "market_page": item.market_page,
+    }
+
+
 # Endpoint do pobierania pojedynczego skina po jego ID
 @app.get("/items/{item_id}")
 async def get_item(item_id: int, db: Annotated[AsyncSession, Depends(get_db)]):
@@ -88,6 +122,67 @@ async def get_item(item_id: int, db: Annotated[AsyncSession, Depends(get_db)]):
     if not item:
         return {"error": "Nie znaleziono skina"}
     return item
+
+
+# Endpoint do logowania przez Steam OpenID
+@app.get("/login")
+async def login():
+    params = {
+        "openid.ns": "http://specs.openid.net/auth/2.0",
+        "openid.mode": "checkid_setup",
+        "openid.return_to": "http://127.0.0.1:8000/auth",
+        "openid.realm": "http://127.0.0.1:8000",
+        "openid.identity": "http://specs.openid.net/auth/2.0/identifier_select",
+        "openid.claimed_id": "http://specs.openid.net/auth/2.0/identifier_select",
+    }
+    url = "https://steamcommunity.com/openid/login?" + urlencode(params)
+    return RedirectResponse(url)
+
+
+# Endpoint do obsługi odpowiedzi z Steam OpenID
+@app.get("/auth")
+async def auth(request: Request):
+    params = dict(request.query_params)
+    claimed_id = params.get("openid.claimed_id", "")
+    steam_id = claimed_id.split("/")[-1] if claimed_id else None
+
+    if not steam_id:
+        return {"error": "Nie udało się pobrać Steam ID"}
+
+    request.session["steam_id"] = steam_id
+
+    return RedirectResponse(url="http://127.0.0.1:5500/inventory.html")
+
+
+# Endpoint do sprawdzania, czy użytkownik jest zalogowany i pobierania jego Steam ID
+@app.get("/me")
+async def get_current_user(request: Request):
+    steam_id = request.session.get("steam_id")
+    if not steam_id:
+        return {"logged_in": False}
+    return {"logged_in": True, "steam_id": steam_id}
+
+
+# Endpoint do pobierania ekwipunku użytkownika po jego Steam ID
+@app.get("/inventory/{steam_id}")
+async def get_inventory(steam_id: str):
+    url = f"https://steamcommunity.com/inventory/{steam_id}/730/2?l=english&count=100"
+
+    async with httpx.AsyncClient() as client:
+        response = await client.get(url)
+        if response.status_code != 200:
+            return {
+                "error": "Nie udało się pobrać ekwipunku",
+                "status": response.status_code,
+            }
+        return response.json()
+
+
+# Endpoint do wylogowania użytkownika
+@app.get("/logout")
+async def logout(request: Request):
+    request.session.clear()
+    return RedirectResponse(url="http://127.0.0.1:5500/index.html")
 
 
 # http://localhost:8000/skins_from_db?search=AK-47
