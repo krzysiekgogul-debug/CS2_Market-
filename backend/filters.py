@@ -1,11 +1,8 @@
 from sqlalchemy import Select, and_, not_, or_
 from sqlalchemy.sql.elements import ColumnElement
+
 import models
 
-
-# W filters.py:
-def get_base_query() -> Select:
-    return select(models.Item)
 
 def filter_in_stock(query: Select, only_available: bool = True) -> Select:
     """
@@ -110,5 +107,19 @@ def filter_by_search(query: Select, search: str | None = None) -> Select:
     return query.where(and_(*conditions))
 
 
+def filter_doppler_phase(query: Select, version: str | None = None) -> Select:
+    """
+    Filtruje noże Doppler / Gamma Doppler po fazie zapisanej w kolumnie `version`
+    (np. 'Ruby', 'Sapphire', 'Black Pearl', 'Emerald', 'Phase 1'..'Phase 4').
+    """
+    if not version or not version.strip():
+        return query
 
+    clean_version = version.strip()
 
+    # Gdy ktoś chce zobaczyć wszystkie specjalne fazy Dopplerów naraz
+    if clean_version.lower() == "all":
+        return query.where(models.Item.version.is_not(None))
+
+    # Gdy szuka konkretnej fazy (np. "Ruby", "Phase 2")
+    return query.where(models.Item.version.ilike(clean_version))

@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.expression import func
 
+import filters
 import models
 from database import get_db
 from search_skins import lifespan
@@ -19,6 +20,37 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.get("/filter")
+async def filter(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    search: str | None = Query(None),
+    category: str | None = Query(None),
+    condition: str | None = Query(None),
+    min_price: float | None = Query(None, ge=0),
+    max_price: float | None = Query(None, ge=0),
+    only_stattrak: bool | None = Query(None),
+    version: str | None = Query(None),
+    only_available: bool = Query(True),
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+):
+    query = select(models.Item)
+
+    query = filters.filter_in_stock(query, only_available)
+    query = filters.filter_by_search(query, search)
+    query = filters.filter_price_range(
+        query, models.Item.min_price, min_price, max_price
+    )
+    query = filters.filter_by_category(query, category)
+    query = filters.filter_by_condition(query, condition)
+    query = filters.filter_stattrak(query, only_stattrak)
+    query = filters.filter_doppler_phase(query, version)
+
+    query = query.order_by(models.Item.min_price.asc()).offset(offset).limit(limit)
+    result = await db.execute(query)
+    return result.scalars().all()
 
 
 @app.get("/skins_from_db")
