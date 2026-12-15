@@ -14,10 +14,9 @@ from starlette.responses import RedirectResponse
 import filters
 import models
 from database import get_db
-from search_skins import lifespan
 from schemas import SkinListResponse
 
-app = FastAPI(title="CS2 Market API", lifespan=lifespan)
+app = FastAPI(title="CS2 Market API")
 
 app.add_middleware(
     CORSMiddleware,
@@ -40,7 +39,7 @@ async def get_skins_from_db_with_filters(
     max_price: float | None = Query(None, ge=0),
     only_stattrak: bool | None = Query(None),
     version: str | None = Query(None),
-    only_available: bool = Query(True),
+    only_available: bool = Query(False),
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
     seed: int | None = Query(
@@ -69,15 +68,17 @@ async def get_skins_from_db_with_filters(
     query = filters.filter_doppler_phase(query, version)
 
     # 3. Podział sortowania: z filtrami -> po cenie; bez filtrów (strona główna) -> pseudolosowo
-    has_active_filters = any([
-        search,
-        category,
-        condition,
-        min_price is not None,
-        max_price is not None,
-        only_stattrak is not None,
-        version,
-    ])
+    has_active_filters = any(
+        [
+            search,
+            category,
+            condition,
+            min_price is not None,
+            max_price is not None,
+            only_stattrak is not None,
+            version,
+        ]
+    )
 
     if has_active_filters:
         query = query.order_by(models.Item.min_price.asc())
@@ -96,6 +97,7 @@ async def get_skins_from_db_with_filters(
         "result": result,
         "has_more": len(result) == limit,
     }
+
 
 @app.get("/skins_from_db")
 async def get_skins_from_db(
@@ -254,5 +256,3 @@ async def get_inventory(steam_id: str):
 async def logout(request: Request):
     request.session.clear()
     return RedirectResponse(url="http://127.0.0.1:5500/index.html")
-
-

@@ -1,13 +1,12 @@
 import asyncio
 import logging as log
-from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
 import httpx
 from sqlalchemy.dialects.postgresql import insert
 
 from database import AsyncSessionLocal, Base, engine
-from models import Item
+from models import Item, PriceHistory
 
 log.basicConfig(level=log.INFO)
 
@@ -16,7 +15,9 @@ logger = log.getLogger(__name__)
 URL = "https://api.skinport.com/v1/items"
 PARAMS = {"app_id": 730, "currency": "PLN", "tradable": True}
 HEADERS = {"Accept-Encoding": "br"}
-REFRESH_INTERVAL_SECONDS = 300
+# REFRESH_INTERVAL_SECONDS = 300
+# RAW_INTERVAL = int(os.getenv("SYNC_INTERVAL_SECONDS", "300"))
+# SYNC_INTERVAL_SECONDS = max(300, RAW_INTERVAL)
 
 
 async def fetch_items() -> list[dict]:
@@ -91,6 +92,7 @@ async def save_items_to_db(raw_items: list[dict]) -> None:
         for i in range(0, len(rows), chunk_size):
             chunk = rows[i : i + chunk_size]
 
+            # 1. Aktualizujemy główny katalog items i odbieramy zaktualizowane wiersze
             stmt = insert(Item).values(chunk)
             stmt = stmt.on_conflict_do_update(
                 constraint="uq_item_name_version",
@@ -106,40 +108,73 @@ async def save_items_to_db(raw_items: list[dict]) -> None:
                     "market_page": stmt.excluded.market_page,
                     "source_updated_at": stmt.excluded.source_updated_at,
                 },
+            ).returning(
+                Item.id,
+                Item.min_price,
+                Item.max_price,
+                Item.suggested_price,
+                Item.mean_price,
+                Item.quantity,
             )
-            await session.execute(stmt)
 
+            result = await session.execute(stmt)
+            upserted_rows = result.all()
+
+            # 2. Budujemy paczkę wpisów do historii cen (tylko dla dostępnych skinów)
+            history_rows = [
+                {
+                    "item_id": row.id,
+                    "min_price": row.min_price,
+                    "max_price": row.max_price,
+                    "suggested_price": row.suggested_price,
+                    "mean_price": row.mean_price,
+                }
+                for row in upserted_rows
+                if row.quantity > 0
+            ]
+
+            if history_rows:
+                await session.execute(insert(PriceHistory).values(history_rows))
+
+        # 3. Zatwierdzamy całą transakcję (zarówno items, jak i price_history)
         await session.commit()
 
 
 async def sync_loop() -> None:
-    while True:
-        try:
-            print("[Sync] Rozpoczynam pobieranie danych ze Skinport...")
-            items = await fetch_items()
-            print(f"[Sync] Sukces! Pobrano {len(items)} przedmiotów.")
+    try:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
 
-            await save_items_to_db(items)
-            print("[Sync] Zapis do bazy zakończony sukcesem!")
+        print("[Sync] Rozpoczynam pobieranie danych ze Skinport...")
+        items = await fetch_items()
+        print(f"[Sync] Sukces! Pobrano {len(items)} przedmiotów.")
 
-        except httpx.HTTPStatusError as e:
-            print(f"[Sync] Błąd HTTP ze Skinport: {e.response.status_code}")
-        except Exception:
-            logger.exception("[Sync] Nieoczekiwany błąd podczas synchronizacji")
+        await save_items_to_db(items)
+        print("[Sync] Zapis do bazy zakończony sukcesem!")
 
-        await asyncio.sleep(REFRESH_INTERVAL_SECONDS)
+    except httpx.HTTPStatusError as e:
+        print(f"[Sync] Błąd HTTP ze Skinport: {e.response.status_code}")
+    except Exception as e:
+        logger.exception(f"[Sync] Nieoczekiwany błąd podczas synchronizacji: {e}")  # noqa TRY401
+    finally:
+        # 3. Czysto zamyka pulę połączeń z bazą po zakończeniu skryptu
+        await engine.dispose()
 
 
-@asynccontextmanager
-async def lifespan(app):
-    # tworzenie tabeli jeśli jeszcze nie istnieje
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+if __name__ == "__main__":
+    asyncio.run(sync_loop())
 
-    sync_task = asyncio.create_task(sync_loop())
-    print("[Lifespan] Zadanie synchronizacji w tle zostało uruchomione.")
 
-    yield
-
-    sync_task.cancel()
-    print("[Lifespan] Zatrzymano zadanie synchronizacji w tle.")
+# @asynccontextmanager
+# async def lifespan(app):
+#     # tworzenie tabeli jeśli jeszcze nie istnieje
+#     async with engine.begin() as conn:
+#         await conn.run_sync(Base.metadata.create_all)
+#
+#     sync_task = asyncio.create_task(sync_loop())
+#     print("[Lifespan] Zadanie synchronizacji w tle zostało uruchomione.")
+#
+#     yield
+#
+#     sync_task.cancel()
+#     print("[Lifespan] Zatrzymano zadanie synchronizacji w tle.")

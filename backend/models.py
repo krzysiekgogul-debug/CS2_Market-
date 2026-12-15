@@ -1,4 +1,13 @@
-from sqlalchemy import Column, DateTime, Float, Integer, String, UniqueConstraint, Index, ForeignKey
+from sqlalchemy import (
+    Column,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    UniqueConstraint,
+)
 from sqlalchemy.sql import func
 
 from database import Base
@@ -59,14 +68,18 @@ class PriceHistory(Base):
     __tablename__ = "price_history"
 
     id = Column(Integer, primary_key=True, index=True)
-    item_id = Column(Integer, ForeignKey("items.id", ondelete="CASCADE"), nullable=False)
+    item_id = Column(
+        Integer, ForeignKey("items.id", ondelete="CASCADE"), nullable=False
+    )
 
     min_price = Column(Float, nullable=True)
     max_price = Column(Float, nullable=True)
     suggested_price = Column(Float, nullable=True)
     mean_price = Column(Float, nullable=True)
 
-    recorded_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    recorded_at = Column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
 
     __table_args__ = (
         Index("ix_price_history_item_recorded", "item_id", "recorded_at"),
