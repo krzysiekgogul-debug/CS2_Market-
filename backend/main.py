@@ -5,7 +5,7 @@ from urllib.parse import urlencode
 import httpx
 from fastapi import Depends, FastAPI, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import select
+from sqlalchemy import BigInteger, cast, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.expression import func
 from starlette.middleware.sessions import SessionMiddleware
@@ -82,7 +82,9 @@ async def get_skins_from_db_with_filters(
     if has_active_filters:
         query = query.order_by(models.Item.min_price.asc())
     else:
-        pseudo_random_order = (models.Item.id * 2654435761 + seed) % 2147483647
+        pseudo_random_order = (
+            cast(models.Item.id, BigInteger) * literal(2654435761, BigInteger) + seed
+        ) % 2147483647
         query = query.order_by(pseudo_random_order.asc())
 
     # 4. Paginacja zawsze na samym końcu zapytania

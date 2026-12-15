@@ -1,5 +1,7 @@
+import os
 import pytest
 import pytest_asyncio
+from dotenv import find_dotenv, load_dotenv
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
@@ -7,9 +9,11 @@ import search_skins
 from database import Base
 from models import Item
 
-# Osobna baza testowa w kontenerze PostgreSQL
-TEST_DB_URL = "postgresql+asyncpg://cs2user:cs2password@localhost:15432/cs2market_test"
-# towrzenie testowej bazy
+load_dotenv(find_dotenv())
+
+TEST_DB_URL = os.getenv("TEST_DB_URL")
+if not TEST_DB_URL:
+    raise RuntimeError("Brak zmiennej środowiskowej TEST_DB_URL")
 # docker compose exec db psql -U cs2user -d cs2market -c "CREATE DATABASE cs2market_test;"
 # pip install -r requirements-dev.txt
 
