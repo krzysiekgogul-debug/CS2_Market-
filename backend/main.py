@@ -1,10 +1,11 @@
+import random
 from typing import Annotated
 from urllib.parse import urlencode
 
 import httpx
 from fastapi import Depends, FastAPI, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import select
+from sqlalchemy import BigInteger, cast, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.expression import func
 from starlette.middleware.sessions import SessionMiddleware
@@ -13,9 +14,9 @@ from starlette.responses import RedirectResponse
 import filters
 import models
 from database import get_db
-from search_skins import lifespan
+from schemas import SkinListResponse
 
-app = FastAPI(title="CS2 Market API", lifespan=lifespan)
+app = FastAPI(title="CS2 Market API")
 
 app.add_middleware(
     CORSMiddleware,
@@ -28,8 +29,8 @@ app.add_middleware(
 app.add_middleware(SessionMiddleware, secret_key="tajny-klucz-do-sesji")
 
 
-@app.get("/filter")
-async def filter(
+@app.get("/skins_from_db_with_filters", response_model=SkinListResponse)
+async def get_skins_from_db_with_filters(
     db: Annotated[AsyncSession, Depends(get_db)],
     search: str | None = Query(None),
     category: str | None = Query(None),
@@ -38,12 +39,24 @@ async def filter(
     max_price: float | None = Query(None, ge=0),
     only_stattrak: bool | None = Query(None),
     version: str | None = Query(None),
-    only_available: bool = Query(True),
+    only_available: bool = Query(False),
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
+    seed: int | None = Query(
+        None,
+        description="Puste = losuje nowe przemieszanie; front wysyła ten sam seed na kolejnych stronach",
+    ),
 ):
+    # Deterministyczne mieszanie w SQL: dla tego samego `seed` kolejność jest ZAWSZE identyczna na każdej stronie!
+
+    # Mnożenie przez dużą liczbę pierwszą + modulo rozrzuca ID równomiernie po całej tabeli (od 1 do 37744)
+    if seed is None:
+        seed = random.randint(1, 1_000_000)
+
+    # 1. Czyste zapytanie bazowe
     query = select(models.Item)
 
+    # 2. Nakładamy wszystkie filtry
     query = filters.filter_in_stock(query, only_available)
     query = filters.filter_by_search(query, search)
     query = filters.filter_price_range(
@@ -54,9 +67,36 @@ async def filter(
     query = filters.filter_stattrak(query, only_stattrak)
     query = filters.filter_doppler_phase(query, version)
 
-    query = query.order_by(models.Item.min_price.asc()).offset(offset).limit(limit)
-    result = await db.execute(query)
-    return result.scalars().all()
+    # 3. Podział sortowania: z filtrami -> po cenie; bez filtrów (strona główna) -> pseudolosowo
+    has_active_filters = any(
+        [
+            search,
+            category,
+            condition,
+            min_price is not None,
+            max_price is not None,
+            only_stattrak is not None,
+            version,
+        ]
+    )
+
+    if has_active_filters:
+        query = query.order_by(models.Item.min_price.asc())
+    else:
+        pseudo_random_order = (
+            cast(models.Item.id, BigInteger) * literal(2654435761, BigInteger) + seed
+        ) % 2147483647
+        query = query.order_by(pseudo_random_order.asc())
+
+    # 4. Paginacja zawsze na samym końcu zapytania
+    query_with_pagination = query.offset(offset).limit(limit)
+
+    result = (await db.execute(query_with_pagination)).scalars().all()
+    return {
+        "seed": seed,
+        "result": result,
+        "has_more": len(result) == limit,
+    }
 
 
 @app.get("/skins_from_db")
@@ -66,6 +106,7 @@ async def get_skins_from_db(
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0),
 ):
+
     query = select(models.Item).where(models.Item.quantity > 0)
 
     if search:
@@ -215,53 +256,3 @@ async def get_inventory(steam_id: str):
 async def logout(request: Request):
     request.session.clear()
     return RedirectResponse(url="http://127.0.0.1:5500/index.html")
-
-
-# http://localhost:8000/skins_from_db?search=AK-47
-
-# Endpoint z bazy danych
-# @app.get("/items")
-# def get_items(db: Session = Depends(get_db)):
-#     items = db.query(models.Item).all()
-#     return items
-# Endpoint do synchronizacji ze Skinport → baza(synchroniczna nie będzie działać aktualnie)
-# @app.post("/sync-skinport")
-# def sync_skinport(db: Session = Depends(get_db)):
-#     try:
-#         data = fetch_items()
-#
-#         added = 0
-#         for skin in data[:100]:  # ograniczamy do 100 dla testów
-#             market_hash_name = skin.get("market_hash_name")
-#             if not market_hash_name:
-#                 continue
-#
-#             # Sprawdź, czy już istnieje
-#             existing = (
-#                 db.query(models.Item)
-#                 .filter(models.Item.market_hash_name == market_hash_name)
-#                 .first()
-#             )
-#
-#             if existing:
-#                 continue
-#
-#             new_item = models.Item(
-#                 name=market_hash_name,
-#                 market_hash_name=market_hash_name,
-#                 price=skin.get("suggested_price") or skin.get("min_price") or 0.0,
-#                 min_price=skin.get("min_price"),
-#                 max_price=skin.get("max_price"),
-#                 suggested_price=skin.get("suggested_price"),
-#                 quantity=skin.get("quantity", 0),
-#                 currency=skin.get("currency", "PLN"),
-#                 item_page=skin.get("item_page"),
-#             )
-#             db.add(new_item)
-#             added += 1
-#
-#         db.commit()
-#         return {"message": f"Dodano {added} nowych skinów ze Skinport"}
-#
-#     except Exception as e:
-#         return {"error": str(e)}

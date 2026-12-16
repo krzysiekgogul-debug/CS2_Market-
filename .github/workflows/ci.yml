@@ -18,7 +18,7 @@ jobs:
         env:
           POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
           POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
-          POSTGRES_DB: cs2market_test
+          POSTGRES_DB: ${{ secrets.POSTGRES_DB_TEST }}
         ports:
           - 15432:5432
         options: >-
@@ -56,6 +56,6 @@ jobs:
 
       - name: Tests
         env:
-          DATABASE_URL: postgresql+asyncpg://${{ secrets.POSTGRES_USER }}:${{ secrets.POSTGRES_PASSWORD }}@localhost:15432/cs2market_test
-          TEST_DB_URL: postgresql+asyncpg://${{ secrets.POSTGRES_USER }}:${{ secrets.POSTGRES_PASSWORD }}@localhost:15432/cs2market_test
+          DATABASE_URL: postgresql+asyncpg://${{ secrets.POSTGRES_USER }}:${{ secrets.POSTGRES_PASSWORD }}@localhost:15432/${{ secrets.POSTGRES_DB_TEST }}
+          TEST_DB_URL: postgresql+asyncpg://${{ secrets.POSTGRES_USER }}:${{ secrets.POSTGRES_PASSWORD }}@localhost:15432/${{ secrets.POSTGRES_DB_TEST }}
         run: pytest

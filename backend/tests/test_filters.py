@@ -12,11 +12,9 @@ from models import Item
 
 load_dotenv(find_dotenv())
 
-
-TEST_DB_URL = os.getenv(
-    "TEST_DB_URL",
-    "postgresql+asyncpg://cs2user:cs2password@localhost:15432/cs2market_test",
-)
+TEST_DB_URL = os.getenv("TEST_DB_URL")
+if not TEST_DB_URL:
+    raise RuntimeError("Brak zmiennej środowiskowej TEST_DB_URL")
 
 
 @pytest_asyncio.fixture
