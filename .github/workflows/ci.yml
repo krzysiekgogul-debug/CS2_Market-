@@ -56,6 +56,6 @@ jobs:
 
       - name: Tests
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL: postgresql+asyncpg://${{ secrets.POSTGRES_USER }}:${{ secrets.POSTGRES_PASSWORD }}@localhost:15432/${{ secrets.POSTGRES_DB_TEST }}
           TEST_DB_URL: postgresql+asyncpg://${{ secrets.POSTGRES_USER }}:${{ secrets.POSTGRES_PASSWORD }}@localhost:15432/${{ secrets.POSTGRES_DB_TEST }}
         run: pytest
